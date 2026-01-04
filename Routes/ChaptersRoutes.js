@@ -4,7 +4,7 @@ const Chapters = mongoose.model("chapters");
 const UserSubject = mongoose.model("usersubjects");
 
 module.exports = (app) => {
-  // Add New Chapter
+  // Add New Chapter (Public - No login required for setup)
   app.post("/api/v1/chapters/add", async (req, res) => {
     const { subjectId, name, description, videourl } = req.body;
 
@@ -19,7 +19,7 @@ module.exports = (app) => {
 
       res.status(201).json({ message: "Chapter added successfully", response });
     } catch (error) {
-      console.log(error);
+      console.error("Error adding chapter:", error);
       res.status(500).json({ message: error.message });
     }
   });
@@ -35,7 +35,7 @@ module.exports = (app) => {
 
       res.status(200).json({ message: "Chapters: ", chapters });
     } catch (error) {
-      console.log(error);
+      console.error("Error fetching chapters:", error);
       res.status(500).json({ message: error.message });
     }
   });
@@ -124,7 +124,7 @@ module.exports = (app) => {
         isSubscribed
       });
     } catch (error) {
-      console.log(error);
+      console.error("Error in chapters route:", error);
       res.status(500).json({ message: error.message });
     }
   });
@@ -195,7 +195,54 @@ module.exports = (app) => {
         locked: false
       });
     } catch (error) {
-      console.log(error);
+      console.error("Error in chapters route:", error);
+      res.status(500).json({ message: error.message });
+    }
+  });
+
+  // Mark video progress (in-progress or completed)
+  app.post("/api/v1/chapters/:chapterId/progress", requireLogin, async (req, res) => {
+    const { chapterId } = req.params;
+    const { childId, completed } = req.body;
+    const parentId = req.user._id;
+    const User = mongoose.model("edtechusers");
+
+    try {
+      const Progress = mongoose.model("progress");
+      const chapter = await Chapters.findById(chapterId);
+      
+      if (!chapter) {
+        return res.status(404).json({ message: "Chapter not found" });
+      }
+
+      let actualUserId = parentId;
+      if (childId) {
+        const child = await User.findOne({ _id: childId, parentId });
+        if (!child) {
+          return res.status(403).json({ message: "Child not found or access denied" });
+        }
+        actualUserId = childId;
+      }
+
+      let progress = await Progress.findOne({ userId: actualUserId, chapterId });
+      if (!progress) {
+        progress = await Progress.create({
+          userId: actualUserId,
+          subjectId: chapter.subjectId,
+          chapterId,
+          completed: completed === true || completed === "true"
+        });
+      } else {
+        progress.completed = completed === true || completed === "true";
+        await progress.save();
+      }
+
+      res.status(200).json({ 
+        message: `Chapter marked as ${progress.completed ? "completed" : "in-progress"}`,
+        progress
+      });
+    } catch (error) {
+      console.error("Error in chapters route:", error);
       res.status(500).json({ message: error.message });
     }
   });
@@ -245,7 +292,7 @@ module.exports = (app) => {
         progress
       });
     } catch (error) {
-      console.log(error);
+      console.error("Error in chapters route:", error);
       res.status(500).json({ message: error.message });
     }
   });
@@ -273,7 +320,7 @@ module.exports = (app) => {
         chapter 
       });
     } catch (error) {
-      console.log(error);
+      console.error("Error in chapters route:", error);
       res.status(500).json({ message: error.message });
     }
   });
@@ -294,7 +341,7 @@ module.exports = (app) => {
         chapter 
       });
     } catch (error) {
-      console.log(error);
+      console.error("Error in chapters route:", error);
       res.status(500).json({ message: error.message });
     }
   });
